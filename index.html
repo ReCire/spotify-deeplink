@@ -95,6 +95,9 @@
     <button data-m="scheme">spotify: link</button>
     <button data-m="intent">Android intent</button>
     <button data-m="universal">open.spotify.com</button>
+    <button data-m="newwin">open.spotify.com, new window</button>
+    <button data-m="safari">Leave to Safari (iPhone)</button>
+    <button data-m="chrome">Leave to Chrome (Android)</button>
     <button data-m="copy">Copy log</button>
   </div>
   <pre id="log"></pre>
@@ -272,6 +275,17 @@ window.__start = function (base) {
       if (m === "scheme") go(schemeUrl, "debug-scheme");
       if (m === "intent") go(intentUrl, "debug-intent");
       if (m === "universal") go(webUrl, "debug-universal");
+      if (m === "newwin") {
+        track("OpenSpotifyAttempt", { method: "debug-newwin" });
+        watchForLeave("debug-newwin", Date.now());
+        var w = window.open(webUrl, "_blank");
+        log("window.open returned", w ? "a window" : "null (blocked)");
+      }
+      // Reopen this same page (without debug) in the phone's real browser,
+      // where the app link and the user's Spotify login usually work.
+      var pageUrl = location.host + location.pathname + "?p=" + encodeURIComponent(slug);
+      if (m === "safari") go("x-safari-https://" + pageUrl, "debug-safari");
+      if (m === "chrome") go("intent://" + pageUrl + "#Intent;scheme=https;package=com.android.chrome;end", "debug-chrome");
       if (m === "copy") {
         var text = document.getElementById("env").innerText + "\n" + lines.join("\n");
         (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
@@ -290,7 +304,10 @@ window.__start = function (base) {
   }
 
   // ---- Mobile: try the app straight away ----
-  var auto = params.has("auto") ? params.get("auto") !== "0" : C.autoOpen !== false;
+  // Inside Instagram/Facebook, an automatic jump to the app replaced the page with
+  // "There was a problem loading the website" (first test, 3 Dec), so wait for a tap there.
+  var autoDefault = inApp === "none" ? C.autoOpen !== false : C.autoOpenInApp === true;
+  var auto = params.has("auto") ? params.get("auto") !== "0" : autoDefault;
   if (auto) {
     status.textContent = "Opening Spotify…";
     setTimeout(function () { go(appUrl, "auto"); }, pixelOn ? 300 : 50);

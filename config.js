@@ -18,6 +18,10 @@ window.LINK_CONFIG = {
   // Override per visit with ?auto=0 or ?auto=1 when testing.
   autoOpen: true,
 
+  // Same, but inside Instagram's and Facebook's own browsers. Off because the
+  // automatic jump there showed "There was a problem loading the website".
+  autoOpenInApp: false,
+
   playlists: {
     sunday: {
       title: "Sunday Morning",
