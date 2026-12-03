@@ -47,6 +47,10 @@
   .more a { display: block; color: var(--text); padding: 8px 0; font-size: 15px; }
   .iab { display: none; color: var(--muted); font-size: 14px; margin-top: 10px; }
   .iab.show { display: block; }
+  .preview { display: none; margin-top: 26px; }
+  .preview.show { display: block; }
+  .preview p { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  .preview iframe { width: 100%; height: 152px; border: 0; border-radius: 12px; display: block; }
   #debug {
     display: none; width: 100%; max-width: 560px; margin-top: 28px; text-align: left;
     background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px;
@@ -82,6 +86,10 @@
   <p class="hint">Then tap <b>+</b> to save the playlist.</p>
   <p class="status" id="status" aria-live="polite"></p>
   <p class="iab" id="iab">Not opening? Tap <b>•••</b> at the top and choose <b>Open in external browser</b>.</p>
+
+  <div class="preview" id="preview">
+    <p>No Spotify app? Hear a preview here.</p>
+  </div>
 
   <div class="more" id="more">
     <a id="web" href="#">Listen in the browser instead</a>
@@ -176,6 +184,18 @@ window.__start = function (base) {
   document.getElementById("open").href = appUrl;
   document.getElementById("web").href = webUrl;
   document.getElementById("store").href = storeUrl;
+
+  // Spotify's embed player: 30-second previews for people without an account
+  // (full tracks if they're logged in to Spotify in this browser).
+  if (C.preview !== false && platform !== "desktop") {
+    var frame = document.createElement("iframe");
+    frame.src = "https://open.spotify.com/embed/" + type + "/" + id + "?utm_source=generator&theme=0";
+    frame.title = "Spotify preview of " + item.title;
+    frame.loading = "lazy";
+    frame.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
+    document.getElementById("preview").appendChild(frame);
+    document.getElementById("preview").classList.add("show");
+  }
 
   function setCover(src) {
     var img = new Image();

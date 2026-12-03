@@ -22,6 +22,10 @@ window.LINK_CONFIG = {
   // automatic jump there showed "There was a problem loading the website".
   autoOpenInApp: false,
 
+  // Show Spotify's preview player under the button on phones. People without
+  // the Spotify app or an account can hear 30-second previews there.
+  preview: true,
+
   playlists: {
     sunday: {
       title: "Sunday Morning",
