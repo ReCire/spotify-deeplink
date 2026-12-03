@@ -41,3 +41,4 @@ Run these before any ad spend. Use the link with `?debug` and screenshot the log
 - Instagram ••• → Open in external browser → Safari → "Open in Spotify" (had to tap because the test link had `auto=0`) → iOS prompt "Open in Spotify?" → Open → landed on the playlist in Spotify. Works, but too many steps for an ad.
 - Not tried yet inside Instagram: "open.spotify.com" and "open.spotify.com, new window" buttons; a Spotify share link from the app.
 - Instagram, "open.spotify.com, new window" button (`window.open` on a tap): switched straight to the Spotify app. This is now what the green button does on iPhone inside Instagram.
+- Spotify app deleted, link opened from Instagram: stayed in Instagram's browser and showed the Spotify web player with the playlist. Pressing play asked to sign up free or download the app. No way around this; Spotify needs an account to play full tracks.
