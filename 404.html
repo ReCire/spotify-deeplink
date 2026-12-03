@@ -160,11 +160,14 @@ window.__start = function (base) {
                : "https://www.spotify.com/download/";
   var appUrl = isAndroid ? intentUrl : isIOS ? schemeUrl : webUrl;
 
-  // iPhone inside Instagram/Facebook: their browser can't open the Spotify app.
-  // Reopen this page in Safari instead (iOS 17+), where it then opens Spotify.
-  // Tested 3 Dec: from Safari this gives the "Open in Spotify?" prompt.
+  // iPhone inside Instagram/Facebook (tested 3 Dec, iOS 27):
+  // - spotify: link opened automatically → "problem loading this website"
+  // - x-safari-https:// (reopen in Safari) → blocked, nothing happens
+  // - window.open(open.spotify.com…) on a tap → switched straight to the Spotify app
+  // So on a tap we open the normal Spotify web address in a new window.
   var safariUrl = "x-safari-https://" + location.host + location.pathname + "?p=" + encodeURIComponent(slug);
-  if (isIOS && inApp !== "none") appUrl = safariUrl;
+  var iosInApp = isIOS && inApp !== "none";
+  if (iosInApp) appUrl = webUrl;
 
   // ---- Page content ----
   document.title = item.title + " | " + (C.brand || "Spotify");
@@ -252,6 +255,13 @@ window.__start = function (base) {
     e.preventDefault();
     opened = false;
     status.textContent = "Opening Spotify…";
+    if (iosInApp) {
+      track("OpenSpotifyAttempt", { method: "button-newwin" });
+      watchForLeave("button-newwin", Date.now());
+      var w = window.open(webUrl, "_blank");
+      log("window.open returned", w ? "a window" : "null (blocked)");
+      return;
+    }
     go(appUrl, "button");
   });
   document.getElementById("web").addEventListener("click", function () { track("OpenWebPlayer"); });
