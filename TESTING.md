@@ -33,3 +33,10 @@ Run these before any ad spend. Use the link with `?debug` and screenshot the log
 | Facebook app (not Instagram): same results? |  |
 
 ## Notes
+
+### 3 Dec 2026, iPhone, iOS 27, Instagram story/DM link
+- Desktop, logged in: page went straight to the open Spotify tab. Works.
+- Instagram in-app browser, first version: page flashed, then "There was a problem loading this website" (automatic jump to the `spotify:` link). Fixed by not auto-opening inside Instagram.
+- Instagram, green button (`x-safari-https://` to reopen in Safari): nothing happened, so Instagram blocks it. The page then showed the "tap ••• → Open in external browser" hint.
+- Instagram ••• → Open in external browser → Safari → "Open in Spotify" (had to tap because the test link had `auto=0`) → iOS prompt "Open in Spotify?" → Open → landed on the playlist in Spotify. Works, but too many steps for an ad.
+- Not tried yet inside Instagram: "open.spotify.com" and "open.spotify.com, new window" buttons; a Spotify share link from the app.
