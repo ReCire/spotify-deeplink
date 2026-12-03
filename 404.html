@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Open in Spotify</title>
+<style>
+  :root {
+    --bg: #14110f;
+    --card: #1e1a17;
+    --text: #f3ece4;
+    --muted: #b3a89c;
+    --line: #2f2925;
+    --spotify: #1ed760;
+    --spotify-text: #0b0b0b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh; min-height: 100dvh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 32px 20px calc(32px + env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 360px; text-align: center; }
+  .brand { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin-bottom: 20px; }
+  .cover {
+    width: 240px; height: 240px; margin: 0 auto 22px; border-radius: 6px; overflow: hidden;
+    background: linear-gradient(135deg, #3a2f27, #1c1916); box-shadow: 0 18px 40px rgba(0,0,0,.45);
+  }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  h1 { font-size: 24px; line-height: 1.2; margin: 0 0 6px; font-weight: 650; }
+  .sub { color: var(--muted); margin: 0 0 26px; }
+  .open {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; padding: 16px 20px; border: 0; border-radius: 999px;
+    background: var(--spotify); color: var(--spotify-text);
+    font: inherit; font-weight: 700; font-size: 17px; text-decoration: none; cursor: pointer;
+  }
+  .open:active { transform: scale(.98); }
+  .open svg { width: 24px; height: 24px; flex: none; }
+  .hint { color: var(--muted); font-size: 14px; margin: 14px 0 0; }
+  .status { min-height: 22px; color: var(--muted); font-size: 14px; margin: 12px 0 0; }
+  .more { display: none; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .more.show { display: block; }
+  .more a { display: block; color: var(--text); padding: 8px 0; font-size: 15px; }
+  .iab { display: none; color: var(--muted); font-size: 14px; margin-top: 10px; }
+  .iab.show { display: block; }
+  #debug {
+    display: none; width: 100%; max-width: 560px; margin-top: 28px; text-align: left;
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+    font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); word-break: break-all;
+  }
+  #debug.show { display: block; }
+  #debug b { color: var(--text); }
+  #debug .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  #debug button {
+    font: inherit; color: var(--text); background: #2a241f; border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; cursor: pointer;
+  }
+  #log { white-space: pre-wrap; margin: 0; }
+  .missing h1 { font-size: 20px; }
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="brand" id="brand"></div>
+  <div class="cover" id="cover"></div>
+  <h1 id="title"></h1>
+  <p class="sub" id="subtitle"></p>
+
+  <a class="open" id="open" href="#">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="12" fill="#0b0b0b"/>
+      <path d="M6.2 9.3c3.9-1.2 8.3-.8 11.6 1.1" stroke="#1ed760" stroke-width="1.9" stroke-linecap="round" fill="none"/>
+      <path d="M6.9 12.5c3.2-.9 6.6-.6 9.4 1" stroke="#1ed760" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+      <path d="M7.5 15.5c2.6-.7 5.2-.4 7.4.8" stroke="#1ed760" stroke-width="1.35" stroke-linecap="round" fill="none"/>
+    </svg>
+    <span>Open in Spotify</span>
+  </a>
+  <p class="hint">Then tap <b>+</b> to save the playlist.</p>
+  <p class="status" id="status" aria-live="polite"></p>
+  <p class="iab" id="iab">Not opening? Tap <b>•••</b> at the top and choose <b>Open in external browser</b>.</p>
+
+  <div class="more" id="more">
+    <a id="web" href="#">Listen in the browser instead</a>
+    <a id="store" href="#">Don't have Spotify? Get it free</a>
+  </div>
+</main>
+
+<div id="debug">
+  <div id="env"></div>
+  <div class="row">
+    <button data-m="scheme">spotify: link</button>
+    <button data-m="intent">Android intent</button>
+    <button data-m="universal">open.spotify.com</button>
+    <button data-m="copy">Copy log</button>
+  </div>
+  <pre id="log"></pre>
+</div>
+
+<script>
+window.__start = function (base) {
+  var C = window.LINK_CONFIG || {};
+  var params = new URLSearchParams(location.search);
+  var debug = params.has("debug");
+  var t0 = Date.now();
+  var lines = [];
+
+  function log() {
+    var msg = "+" + (Date.now() - t0) + "ms " + Array.prototype.join.call(arguments, " ");
+    lines.push(msg);
+    if (debug) document.getElementById("log").textContent = lines.join("\n");
+  }
+
+  // ---- Which playlist ----
+  var seg = location.pathname.slice(base.length).split("/").filter(Boolean).pop() || "";
+  if (seg === "index.html" || seg === "404.html") seg = "";
+  var slug = (params.get("p") || seg || C.defaultSlug || "").toLowerCase();
+  var item = (C.playlists || {})[slug];
+
+  document.getElementById("brand").textContent = C.brand || "";
+
+  if (!item) {
+    document.getElementById("app").className = "missing";
+    document.getElementById("title").textContent = "This link isn't set up yet";
+    document.getElementById("subtitle").textContent = "No playlist called \"" + slug + "\" in config.js.";
+    document.getElementById("open").style.display = "none";
+    document.querySelector(".hint").style.display = "none";
+    return;
+  }
+
+  // ---- Environment ----
+  var ua = navigator.userAgent;
+  var isAndroid = /Android/.test(ua);
+  // iPads report themselves as Macs; the touch check catches them.
+  var isIOS = !isAndroid && (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+  var inApp = /Instagram/.test(ua) ? "instagram"
+            : /FBAN|FBAV|FB_IAB|FBIOS/.test(ua) ? "facebook"
+            : /Threads/.test(ua) ? "threads" : "none";
+  var platform = isIOS ? "ios" : isAndroid ? "android" : "desktop";
+
+  // ---- Links ----
+  var type = item.type === "track" ? "track" : "playlist";
+  var id = item.spotifyId;
+  var webUrl = "https://open.spotify.com/" + type + "/" + id;
+  if (type === "track" && item.contextPlaylistId) {
+    webUrl += "?context=" + encodeURIComponent("spotify:playlist:" + item.contextPlaylistId);
+  }
+  var schemeUrl = "spotify:" + type + ":" + id;
+  var intentUrl = "intent://" + type + "/" + id +
+    "#Intent;scheme=spotify;package=com.spotify.music;S.browser_fallback_url=" +
+    encodeURIComponent(webUrl) + ";end";
+  var storeUrl = isIOS ? "https://apps.apple.com/app/spotify-music-and-podcasts/id324684580"
+               : isAndroid ? "https://play.google.com/store/apps/details?id=com.spotify.music"
+               : "https://www.spotify.com/download/";
+  var appUrl = isAndroid ? intentUrl : isIOS ? schemeUrl : webUrl;
+
+  // ---- Page content ----
+  document.title = item.title + " | " + (C.brand || "Spotify");
+  document.getElementById("title").textContent = item.title;
+  document.getElementById("subtitle").textContent = item.subtitle || "";
+  document.getElementById("open").href = appUrl;
+  document.getElementById("web").href = webUrl;
+  document.getElementById("store").href = storeUrl;
+
+  function setCover(src) {
+    var img = new Image();
+    img.alt = "";
+    img.onload = function () { document.getElementById("cover").appendChild(img); };
+    img.src = src;
+  }
+  if (item.cover) {
+    setCover(item.cover);
+  } else {
+    fetch("https://open.spotify.com/oembed?url=" + encodeURIComponent("https://open.spotify.com/" + type + "/" + id))
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (d && d.thumbnail_url) setCover(d.thumbnail_url); })
+      .catch(function (e) { log("cover fetch failed:", e.message); });
+  }
+
+  // ---- Meta pixel ----
+  var pixelOn = !!C.metaPixelId;
+  if (pixelOn) {
+    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+    n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,
+    document,"script","https://connect.facebook.net/en_US/fbevents.js");
+    fbq("init", C.metaPixelId);
+    fbq("track", "PageView");
+    fbq("track", "ViewContent", { content_name: item.title, content_ids: [id], content_type: type });
+  }
+  function track(name, data) {
+    data = Object.assign({ playlist: slug, platform: platform, in_app: inApp }, data || {});
+    log("event", name, JSON.stringify(data));
+    if (pixelOn) fbq("trackCustom", name, data);
+  }
+
+  // ---- Opening the app ----
+  var status = document.getElementById("status");
+  var opened = false;
+
+  function showFallback() {
+    document.getElementById("more").classList.add("show");
+    if (inApp !== "none") document.getElementById("iab").classList.add("show");
+  }
+
+  function watchForLeave(method, started) {
+    function left() {
+      if (opened) return;
+      opened = true;
+      var ms = Date.now() - started;
+      log("page hidden after", ms + "ms, so the app most likely opened");
+      track("OpenSpotify", { method: method, ms: ms });
+    }
+    function onVis() { if (document.hidden) left(); }
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", left);
+    window.addEventListener("blur", function () {
+      // iOS shows an "Open in Spotify?" sheet, which blurs the page without hiding it.
+      log("page lost focus (a confirm sheet may be showing)");
+    });
+    setTimeout(function () {
+      if (!opened) {
+        log("still on the page after 2.5s via", method);
+        status.textContent = "Didn't open? Tap the button again.";
+        showFallback();
+      }
+    }, 2500);
+  }
+
+  function go(url, method) {
+    var started = Date.now();
+    track("OpenSpotifyAttempt", { method: method });
+    log("navigating to", url);
+    watchForLeave(method, started);
+    window.location.href = url;
+  }
+
+  document.getElementById("open").addEventListener("click", function (e) {
+    e.preventDefault();
+    opened = false;
+    status.textContent = "Opening Spotify…";
+    go(appUrl, "button");
+  });
+  document.getElementById("web").addEventListener("click", function () { track("OpenWebPlayer"); });
+  document.getElementById("store").addEventListener("click", function () { track("GetSpotify"); });
+
+  // Coming back from Spotify: reset so a second tap is tracked again.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && opened) {
+      log("back on the page");
+      status.textContent = "";
+      showFallback();
+    }
+  });
+
+  // ---- Debug panel (?debug) ----
+  if (debug) {
+    var d = document.getElementById("debug");
+    d.classList.add("show");
+    document.getElementById("env").innerHTML =
+      "<b>slug</b> " + slug + "<br><b>platform</b> " + platform + "<br><b>in-app</b> " + inApp +
+      "<br><b>pixel</b> " + (pixelOn ? C.metaPixelId : "off") + "<br><b>app link</b> " + appUrl +
+      "<br><b>ua</b> " + ua;
+    d.addEventListener("click", function (e) {
+      var m = e.target.getAttribute && e.target.getAttribute("data-m");
+      if (!m) return;
+      opened = false;
+      if (m === "scheme") go(schemeUrl, "debug-scheme");
+      if (m === "intent") go(intentUrl, "debug-intent");
+      if (m === "universal") go(webUrl, "debug-universal");
+      if (m === "copy") {
+        var text = document.getElementById("env").innerText + "\n" + lines.join("\n");
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+          .then(function () { log("log copied"); }, function () { log("copy failed; screenshot instead"); });
+      }
+    });
+  }
+
+  log("loaded", slug, platform, "in-app:", inApp);
+
+  // ---- Desktop: straight to the web player ----
+  if (platform === "desktop" && !debug) {
+    track("OpenWebPlayer", { method: "desktop-redirect" });
+    setTimeout(function () { location.replace(webUrl); }, pixelOn ? 400 : 0);
+    return;
+  }
+
+  // ---- Mobile: try the app straight away ----
+  var auto = params.has("auto") ? params.get("auto") !== "0" : C.autoOpen !== false;
+  if (auto) {
+    status.textContent = "Opening Spotify…";
+    setTimeout(function () { go(appUrl, "auto"); }, pixelOn ? 300 : 50);
+  }
+};
+</script>
+<script>
+// Load config.js from the site root. On GitHub Pages the site lives under
+// /<repo-name>/, so the first folder of the address is part of the root.
+(function () {
+  var parts = location.pathname.split("/").filter(Boolean);
+  var base = /\.github\.io$/.test(location.hostname) && parts.length ? "/" + parts[0] + "/" : "/";
+  var s = document.createElement("script");
+  s.src = base + "config.js";
+  s.onload = function () { window.__start(base); };
+  s.onerror = function () { document.getElementById("title").textContent = "Couldn't load config.js"; };
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>
