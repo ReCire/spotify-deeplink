@@ -231,70 +231,124 @@ window.__start = function (base) {
   }
 
   // ---- Opening the app ----
+  // Each tap (or the automatic try) is one "attempt". When the page goes into
+  // the background we decide where the visitor went:
+  //   - "app": the page was hidden but not unloaded, and no new window of ours
+  //     is still open. On iPhone and Android that means another app took over.
+  //   - "web": the page itself was unloaded (e.g. Android's intent fell back to
+  //     the web player), or the window we opened is still open (Instagram kept
+  //     the link in its own browser because the Spotify app isn't installed).
+  // Only "app" sends OpenSpotify; "web" sends OpenWebPlayer.
+  // NOT CONFIRMED ON A PHONE YET: the trace of every attempt is kept in
+  // localStorage and shown under ?debug, so tests can check this logic.
   var status = document.getElementById("status");
-  var opened = false;
+  var attempt = null;
+  var attemptWin = null;
 
   function showFallback() {
     document.getElementById("more").classList.add("show");
     if (inApp !== "none") document.getElementById("iab").classList.add("show");
   }
 
-  function watchForLeave(method, started) {
-    function left() {
-      if (opened) return;
-      opened = true;
-      var ms = Date.now() - started;
-      log("page hidden after", ms + "ms, so the app most likely opened");
-      track("OpenSpotify", { method: method, ms: ms });
-    }
-    function onVis() { if (document.hidden) left(); }
-    document.addEventListener("visibilitychange", onVis);
-    window.addEventListener("pagehide", left);
-    window.addEventListener("blur", function () {
-      // iOS shows an "Open in Spotify?" sheet, which blurs the page without hiding it.
-      log("page lost focus (a confirm sheet may be showing)");
-    });
-    setTimeout(function () {
-      if (!opened) {
-        log("still on the page after 2.5s via", method);
-        status.textContent = "Didn't open? Tap the button again.";
-        showFallback();
-      }
-    }, 2500);
+  function saveAttempt() {
+    try { localStorage.setItem("lastAttempt", JSON.stringify(attempt)); } catch (e) {}
   }
 
-  function go(url, method) {
-    var started = Date.now();
+  function note(what) {
+    if (!attempt) return;
+    var ms = Date.now() - attempt.start;
+    attempt.trace.push(ms + "ms " + what);
+    log(what, "(" + ms + "ms)");
+    saveAttempt();
+  }
+
+  function winState() {
+    if (!attemptWin) return "no window";
+    try { return attemptWin.closed ? "window closed" : "window open"; } catch (e) { return "window unknown"; }
+  }
+
+  function decide(where, signal) {
+    if (!attempt || attempt.result) return;
+    attempt.result = where;
+    attempt.signal = signal;
+    var ms = Date.now() - attempt.start;
+    note("decided: " + where + " (" + signal + ")");
+    var data = { method: attempt.method, ms: ms, signal: signal };
+    track(where === "app" ? "OpenSpotify" : "OpenWebPlayer", data);
+  }
+
+  function begin(method, win) {
+    attempt = { method: method, start: Date.now(), at: new Date().toISOString(),
+                platform: platform, inApp: inApp, result: null, signal: null, trace: [] };
+    attemptWin = win || null;
+    var mine = attempt;
     track("OpenSpotifyAttempt", { method: method });
-    log("navigating to", url);
-    watchForLeave(method, started);
-    window.location.href = url;
+    note("start " + method + (win !== undefined ? ", window.open: " + (win ? "a window" : "null (blocked)") : ""));
+    [250, 1000, 2500].forEach(function (t) {
+      setTimeout(function () {
+        if (attempt !== mine) return;
+        note("check: " + (document.hidden ? "hidden" : "visible") + ", " + winState());
+        if (t !== 2500 || attempt.result) return;
+        if (attemptWin && winState() === "window open") {
+          // Instagram showed the web player in a new window without hiding this page.
+          decide("web", "window still open after 2.5s");
+        } else if (!document.hidden) {
+          note("still on the page");
+          status.textContent = "Didn't open? Tap the button again.";
+          showFallback();
+        }
+      }, t);
+    });
   }
 
-  document.getElementById("open").addEventListener("click", function (e) {
-    e.preventDefault();
-    opened = false;
-    status.textContent = "Opening Spotify…";
-    if (iosInApp) {
-      track("OpenSpotifyAttempt", { method: "button-newwin" });
-      watchForLeave("button-newwin", Date.now());
-      var w = window.open(webUrl, "_blank");
-      log("window.open returned", w ? "a window" : "null (blocked)");
-      return;
-    }
-    go(appUrl, "button");
-  });
-  document.getElementById("web").addEventListener("click", function () { track("OpenWebPlayer"); });
-  document.getElementById("store").addEventListener("click", function () { track("GetSpotify"); });
-
-  // Coming back from Spotify: reset so a second tap is tracked again.
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && opened) {
-      log("back on the page");
+    if (!attempt) return;
+    if (document.hidden) {
+      note("page hidden, " + winState());
+      if (attempt.result) return;
+      if (attemptWin && winState() === "window open") { decide("web", "hidden, window open"); return; }
+      // pagehide fires right after visibilitychange when the page is being
+      // unloaded, so wait a moment before calling it the app.
+      setTimeout(function () { decide("app", "hidden, page kept"); }, 0);
+    } else {
+      note("back on the page, " + winState());
       status.textContent = "";
       showFallback();
     }
   });
+  window.addEventListener("pagehide", function () {
+    if (!attempt) return;
+    note("pagehide (page unloading)");
+    decide("web", "page unloaded");
+  });
+  window.addEventListener("blur", function () {
+    // iOS shows an "Open in Spotify?" sheet, which blurs the page without hiding it.
+    note("page lost focus");
+  });
+  window.addEventListener("focus", function () { note("page got focus"); });
+
+  function go(url, method) {
+    log("navigating to", url);
+    begin(method);
+    window.location.href = url;
+  }
+
+  function openWindow(method) {
+    var w = window.open(webUrl, "_blank");
+    begin(method, w);
+  }
+
+  document.getElementById("open").addEventListener("click", function (e) {
+    e.preventDefault();
+    status.textContent = "Opening Spotify…";
+    if (iosInApp) { openWindow("button-newwin"); return; }
+    go(appUrl, "button");
+  });
+  document.getElementById("web").addEventListener("click", function () {
+    attempt = null; // a chosen web visit, not an app attempt
+    track("OpenWebPlayer", { method: "link", signal: "tapped web link" });
+  });
+  document.getElementById("store").addEventListener("click", function () { attempt = null; track("GetSpotify"); });
 
   // ---- Debug panel (?debug) ----
   if (debug) {
@@ -304,19 +358,23 @@ window.__start = function (base) {
       "<b>slug</b> " + slug + "<br><b>platform</b> " + platform + "<br><b>in-app</b> " + inApp +
       "<br><b>pixel</b> " + (pixelOn ? C.metaPixelId : "off") + "<br><b>app link</b> " + appUrl +
       "<br><b>ua</b> " + ua;
+    try {
+      var last = JSON.parse(localStorage.getItem("lastAttempt") || "null");
+      if (last) {
+        var esc = function (s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); };
+        document.getElementById("env").innerHTML +=
+          "<br><br><b>last attempt</b> " + esc(last.at) + " · " + esc(last.method) +
+          " → <b>" + esc(last.result || "undecided") + "</b>" + (last.signal ? " (" + esc(last.signal) + ")" : "") +
+          "<br>" + last.trace.map(esc).join("<br>");
+      }
+    } catch (e) {}
     d.addEventListener("click", function (e) {
       var m = e.target.getAttribute && e.target.getAttribute("data-m");
       if (!m) return;
-      opened = false;
       if (m === "scheme") go(schemeUrl, "debug-scheme");
       if (m === "intent") go(intentUrl, "debug-intent");
       if (m === "universal") go(webUrl, "debug-universal");
-      if (m === "newwin") {
-        track("OpenSpotifyAttempt", { method: "debug-newwin" });
-        watchForLeave("debug-newwin", Date.now());
-        var w = window.open(webUrl, "_blank");
-        log("window.open returned", w ? "a window" : "null (blocked)");
-      }
+      if (m === "newwin") openWindow("debug-newwin");
       // Reopen this same page (without debug) in the phone's real browser,
       // where the app link and the user's Spotify login usually work.
       var pageUrl = location.host + location.pathname + "?p=" + encodeURIComponent(slug);
