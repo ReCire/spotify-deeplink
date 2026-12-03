@@ -160,6 +160,12 @@ window.__start = function (base) {
                : "https://www.spotify.com/download/";
   var appUrl = isAndroid ? intentUrl : isIOS ? schemeUrl : webUrl;
 
+  // iPhone inside Instagram/Facebook: their browser can't open the Spotify app.
+  // Reopen this page in Safari instead (iOS 17+), where it then opens Spotify.
+  // Tested 3 Dec: from Safari this gives the "Open in Spotify?" prompt.
+  var safariUrl = "x-safari-https://" + location.host + location.pathname + "?p=" + encodeURIComponent(slug);
+  if (isIOS && inApp !== "none") appUrl = safariUrl;
+
   // ---- Page content ----
   document.title = item.title + " | " + (C.brand || "Spotify");
   document.getElementById("title").textContent = item.title;
@@ -284,7 +290,7 @@ window.__start = function (base) {
       // Reopen this same page (without debug) in the phone's real browser,
       // where the app link and the user's Spotify login usually work.
       var pageUrl = location.host + location.pathname + "?p=" + encodeURIComponent(slug);
-      if (m === "safari") go("x-safari-https://" + pageUrl, "debug-safari");
+      if (m === "safari") go(safariUrl, "debug-safari");
       if (m === "chrome") go("intent://" + pageUrl + "#Intent;scheme=https;package=com.android.chrome;end", "debug-chrome");
       if (m === "copy") {
         var text = document.getElementById("env").innerText + "\n" + lines.join("\n");
